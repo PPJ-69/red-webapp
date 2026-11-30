@@ -27,6 +27,24 @@ FIXTURES = {
         "page": 1,
         "pages": 1,
     },
+    "get:/search/gifs": {
+        "gifs": [
+            {
+                "id": "sample-media",
+                "userName": "sample",
+                "tags": ["sample", "test"],
+                "width": 640,
+                "height": 360,
+                "duration": 12.5,
+                "urls": {
+                    "hd": "https://cdn.example.invalid/media/sample-hd.mp4",
+                    "sd": "https://cdn.example.invalid/media/sample-sd.mp4",
+                },
+            }
+        ],
+        "page": 1,
+        "pages": 1,
+    },
     "get:/feeds/trending/popular": {
         "gifs": [],
         "page": 1,
@@ -57,7 +75,6 @@ FIXTURES = {
     "get:/users/sample": {
         "user": {"id": "sample", "username": "sample", "displayName": "Sample User"},
     },
-    "get:/search/tags": {"tags": ["sample", "test"]},
 }
 
 
@@ -78,6 +95,55 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
 
         self.assertEqual(result.page, 1)
         self.assertFalse(result.has_more)
+
+    async def test_tag_suggestions_are_derived_from_tag_search_results(self) -> None:
+        provider = self.make_provider()
+        with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
+            request.return_value = FIXTURES["get:/gifs/search"]
+
+            suggestions = await provider.suggest_tags("sam")
+
+        self.assertEqual(suggestions, ["sample"])
+        request.assert_awaited_once_with(
+            "GET",
+            "/gifs/search",
+            params={"search_text": "sam", "type": "g", "page": 1, "count": 20},
+        )
+
+    async def test_text_search_uses_search_gifs_endpoint(self) -> None:
+        provider = self.make_provider()
+        with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
+            request.return_value = FIXTURES["get:/search/gifs"]
+
+            result = await provider.search(
+                SearchQuery(query="japan", tags=["cute"])
+            )
+
+        self.assertEqual([item.id for item in result.items], ["sample-media"])
+        request.assert_awaited_once_with(
+            "GET",
+            "/search/gifs",
+            params={"page": 1, "count": 20, "query": "japan cute"},
+        )
+
+    async def test_tag_only_search_uses_gifs_search_endpoint(self) -> None:
+        provider = self.make_provider()
+        with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
+            request.return_value = FIXTURES["get:/gifs/search"]
+
+            result = await provider.search(SearchQuery(tags=["cute"]))
+
+        self.assertEqual([item.id for item in result.items], ["sample-media"])
+        request.assert_awaited_once_with(
+            "GET",
+            "/gifs/search",
+            params={
+                "page": 1,
+                "count": 20,
+                "search_text": "cute",
+                "type": "g",
+            },
+        )
 
     async def test_client_fetches_temporary_token_without_a_configured_token(
         self,

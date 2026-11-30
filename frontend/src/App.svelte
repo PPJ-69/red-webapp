@@ -152,6 +152,7 @@
     activePanel = "discovery";
     playerOpen = false;
     prefetcher.cancel();
+    window.scrollTo(0, 0);
     searchError = null;
     searchAnnouncement = "Searching…";
     const succeeded = await searchContextStore.search(request.rawQuery, {

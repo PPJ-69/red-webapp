@@ -30,13 +30,23 @@ class SearchBarBrowserTests(PlayerBasicBrowserTests):
                 def search(route) -> None:
                     from urllib.parse import parse_qs, urlparse
 
-                    search_requests.append(
-                        parse_qs(urlparse(route.request.url).query)
+                    params = parse_qs(urlparse(route.request.url).query)
+                    search_requests.append(params)
+                    title = (
+                        "Trending result"
+                        if params.get("mode") == ["trending"]
+                        else "Filtered result"
                     )
                     route.fulfill(
                         status=200,
                         content_type="application/json",
-                        body='{"items":[],"page":1,"limit":50,"hasMore":false}',
+                        body=(
+                            '{"items":[{"id":"'
+                            + title.lower().replace(" ", "-")
+                            + '","title":"'
+                            + title
+                            + '"}],"page":1,"limit":50,"hasMore":false}'
+                        ),
                     )
 
                 page.route("**/api/tags/suggest?*", suggest_tags)
@@ -46,13 +56,16 @@ class SearchBarBrowserTests(PlayerBasicBrowserTests):
                     wait_until="networkidle",
                 )
                 expect(page.get_by_test_id("search-status")).to_have_text(
-                    "0 results loaded."
+                    "1 results loaded."
+                )
+                expect(page.get_by_test_id("result-card")).to_contain_text(
+                    "Trending result"
                 )
                 self.assertEqual(
                     search_requests,
                     [
                         {
-                            "mode": ["search"],
+                            "mode": ["trending"],
                             "order": ["trending"],
                             "page": ["1"],
                             "limit": ["20"],
@@ -80,7 +93,13 @@ class SearchBarBrowserTests(PlayerBasicBrowserTests):
                 page.get_by_test_id("search-submit").click()
 
                 expect(page.get_by_test_id("search-status")).to_have_text(
-                    "0 results loaded."
+                    "1 results loaded."
+                )
+                expect(page.get_by_test_id("result-card")).to_contain_text(
+                    "Filtered result"
+                )
+                expect(page.get_by_test_id("result-grid")).not_to_contain_text(
+                    "Trending result"
                 )
                 self.assertEqual(
                     search_requests,

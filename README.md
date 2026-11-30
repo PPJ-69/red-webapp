@@ -31,96 +31,41 @@ and [the runbook](docs/runbook.md) are cleared.
 
 ## Run the app locally
 
-Local development can browse live RedGIFs content. The frontend opens on the
-trending feed and proxies API requests to the local backend. The test-only POC
-with a fake provider remains available for offline playback and browser tests.
+The Windows scripts install and run the local backend and frontend. They open
+the frontend in your default browser and keep each server in its own console
+window:
 
-### 1) Prerequisites
+1. Install Python 3.11+ and Node.js 22.12+ (which includes npm).
+2. Double-click `install.bat` once.
+3. Double-click `start.bat` to start the API and frontend and open
+   `http://127.0.0.1:5173`.
+4. Double-click `stop.bat` to stop both local processes.
 
-Install:
+The scripts create a Python virtual environment, install the locked runtime
+dependencies and frontend packages, and copy `.env.example` to `.env` without
+overwriting an existing `.env`. They bind only to `127.0.0.1`. If a required
+runtime is missing or a default port is occupied, the script reports the
+problem instead of silently exiting. The frontend's `/health/ready` path
+proxies to the backend as a local connectivity check.
 
-- Python 3.12+
-- Node.js 22.12+
-- npm
-- Git
+By default `.env` sets `UPSTREAM_PROVIDER=disabled`, so the app does not make
+live provider requests. The existing RedGIFs adapter uses a temporary token
+endpoint and does not require a user-issued API key, but before enabling it,
+review and confirm the provider's terms, permitted automated access, and rate
+limits. The repository's [upstream checklist](docs/upstream-compliance-checklist.md)
+currently records that review as open. After it is cleared, set
+`UPSTREAM_PROVIDER=redgifs` in `.env` and restart the app. No fake content is
+substituted when the provider is disabled.
 
-On Windows, use PowerShell for the commands below.
+The frontend proxies API requests to the local backend. The default local
+configuration uses native browser playback; HLS support remains disabled
+unless explicitly enabled and supported by the browser.
 
-### 2) Get the repository
-
-```powershell
-git clone https://github.com/PPJ-69/red-webapp.git
-cd red-webapp
-```
-
-### 3) Install dependencies
-
-Backend dependencies:
-
-```powershell
-python -m pip install -r backend/requirements.lock
-```
-
-Frontend dependencies:
-
-```powershell
-npm.cmd --prefix frontend ci
-```
-
-### 4) Start the local API with RedGIFs
-
-Open a terminal in the repository root and run:
-
-```powershell
-$env:APP_ENV = "development"
-$env:UPSTREAM_PROVIDER = "redgifs"
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
-
-The backend obtains a short-lived RedGIFs API token from its temporary
-authentication endpoint; no provider token needs to be supplied or stored.
-Starting the app and browsing sends requests to RedGIFs. Follow the provider's
-terms and rate limits; this local setup does not approve public deployment or
-bypass the release gates listed below.
-
-Confirm the API is responding:
-
-```powershell
-curl.exe http://127.0.0.1:8000/health/ready
-```
-
-### 5) Start the frontend
-
-Open a second terminal in the repository root and run:
-
-```powershell
-npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173
-```
-
-The Vite dev server proxies `/api` to `http://127.0.0.1:8000` by default, so
-the browser can reach the live backend without extra environment variables.
-
-### 6) Open the app
-
-Browse to:
-
-```text
-http://127.0.0.1:5173
-```
-
-The trending grid should load on open. Search text, `#tags`, and `@creators`
-use the live provider.
-
-### Offline POC
-
-To run the isolated fake-provider POC instead, start it with
-`python -m backend.tests.run_poc` on port 8001 and set
-`$env:POC_API_ORIGIN = "http://127.0.0.1:8001"` before starting Vite. This is
-for offline playback and browser testing, not live browsing.
-
-### 7) Stop the app
-
-Stop both commands with `Ctrl+C` in their respective terminals.
+To start manually, install `backend/requirements-runtime.lock` into a Python
+3.11+ environment and run `npm.cmd --prefix frontend ci`; then set
+`APP_ENV=development` and run `python -m uvicorn backend.app.main:app
+--host 127.0.0.1 --port 8000`, followed by
+`npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --port 5173`.
 
 ### 8) Production/private deployment
 

@@ -72,6 +72,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/api": apiOrigin,
         "/__poc": apiOrigin,
+        "/health": apiOrigin,
       },
     },
     preview: {

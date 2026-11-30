@@ -109,11 +109,13 @@ class RedgifsClient:
             or not query.query and not query.tags
         ):
             path = "/feeds/trending/popular"
+        elif query.query:
+            path = "/search/gifs"
+            terms = [query.query, *query.tags]
+            params["query"] = " ".join(terms)
         else:
             path = "/gifs/search"
-            terms = [query.query] if query.query else []
-            terms.extend(query.tags)
-            params["search_text"] = " ".join(terms)
+            params["search_text"] = " ".join(query.tags)
             params["type"] = "g"
 
         payload = await self._request_json("GET", path, params=params)
@@ -155,24 +157,33 @@ class RedgifsClient:
 
     async def suggest_tags(self, query: str) -> list[str]:
         payload = await self._request_json(
-            "GET", "/search/tags", params={"query": query}
+            "GET",
+            "/gifs/search",
+            params={"search_text": query, "type": "g", "page": 1, "count": 20},
         )
-        if isinstance(payload, Mapping):
-            tags = payload.get("tags") or payload.get("items") or []
-        else:
-            tags = []
-        if isinstance(tags, list):
-            suggestions: list[str] = []
+        if not isinstance(payload, Mapping):
+            return []
+
+        gifs = payload.get("gifs") or payload.get("items") or []
+        if not isinstance(gifs, list):
+            return []
+
+        prefix = query.casefold()
+        suggestions: list[str] = []
+        seen: set[str] = set()
+        for gif in gifs:
+            if not isinstance(gif, Mapping):
+                continue
+            tags = gif.get("tags") or []
+            if not isinstance(tags, list):
+                continue
             for tag in tags:
-                value = (
-                    tag.get("name") or tag.get("tag")
-                    if isinstance(tag, Mapping)
-                    else tag
-                )
-                if value:
-                    suggestions.append(str(value))
-            return suggestions
-        return []
+                value = str(tag).strip()
+                key = value.casefold()
+                if key.startswith(prefix) and key not in seen:
+                    suggestions.append(value)
+                    seen.add(key)
+        return suggestions
 
     async def resolve_source(
         self, media_id: str, quality: str, *, prefer_hls: bool = False

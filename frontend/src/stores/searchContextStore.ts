@@ -119,6 +119,8 @@ export function createSearchContextStore(
       ...snapshot,
       query,
       order,
+      loadedPages: [],
+      itemsById: new Map(),
       hasMore: false,
       loadingInitial: true,
       loadingMore: false,

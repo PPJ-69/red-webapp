@@ -139,7 +139,24 @@ describe("search context store", () => {
     expect([...store.getSnapshot().itemsById.keys()]).toEqual(["new"]);
   });
 
-  it("leaves existing items intact on a failed replacement search", async () => {
+  it("clears old results while a replacement search is pending", async () => {
+    const pending = deferred<SearchResult>();
+    const searcher = vi
+      .fn<SearchRequestHandler>()
+      .mockResolvedValueOnce(result([item("one")], 1, true))
+      .mockImplementationOnce(() => pending.promise);
+    const store = createSearchContextStore(searcher);
+
+    await store.search("first");
+    const replacement = store.search("second");
+
+    expect(store.getSnapshot().itemsById.size).toBe(0);
+    pending.resolve(result([item("two")], 1, false));
+    await expect(replacement).resolves.toBe(true);
+    expect([...store.getSnapshot().itemsById.keys()]).toEqual(["two"]);
+  });
+
+  it("does not restore stale results when a replacement search fails", async () => {
     const searcher = vi
       .fn<SearchRequestHandler>()
       .mockResolvedValueOnce(result([item("one")], 1, true))
@@ -149,7 +166,7 @@ describe("search context store", () => {
     await store.search("first");
     await expect(store.search("second")).resolves.toBe(false);
 
-    expect([...store.getSnapshot().itemsById.keys()]).toEqual(["one"]);
+    expect(store.getSnapshot().itemsById.size).toBe(0);
     expect(store.getSnapshot().error).toBeInstanceOf(Error);
     expect(store.getSnapshot().hasMore).toBe(false);
   });
