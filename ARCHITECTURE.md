@@ -293,13 +293,13 @@ flowchart TD
 
 | Endpoint | Purpose | Boundary notes |
 |---|---|---|
-| `GET /api/search` | Search/trending/creator results | Backend owns query normalization; explicit pagination; limit capped (≤100) |
+| `GET /api/search` | Search/trending/creator results | Backend owns query normalization; explicit pagination; limit capped (≤100). One frontend search context owns displayed results, pagination, playback queue, and autoplay page loading. |
 | `GET /api/media/{id}` | Fresh metadata | Canonical `MediaItem`; source descriptors are omitted and must be resolved through `/source` |
 | `GET /api/media/{id}/source?quality=...&supportsHls=...` | Short-lived source descriptor | Returns a browser-safe playback URL; HLS is selected only when enabled, supported by the browser, and available from the provider |
 | `GET /api/stream/{id}?quality=...&hls=...` | Media relay or rewritten HLS playlist | Media ID and validated selectors only; no arbitrary URL or body buffering |
 | `GET /api/stream/{id}/hls/{resource_token}` | HLS VOD playlist, segment, or initialization map | Opaque short-lived handle issued by a rewritten playlist; per-resource target remains server-side |
 | `GET /api/creator/{username}` | Creator profile | Canonical `Creator` |
-| `GET /api/tags/suggest?q=` | Autocomplete | Frontend debounces and bounds prefix input **[REQ §§2, 13; M5-C02]** |
+| `GET /api/tags/suggest?q=` | Autocomplete | Frontend requests explicit tag prefixes only, debounces by 500 ms, caches recent suggestions, and honors rate limits **[REQ §§2, 13; M5-C02]** |
 | `GET /api/session`, `GET /api/session/state`, `POST/DELETE /api/session/favorites/{id}`, `POST /api/session/seen/{id}` | Optional future server-side state; not part of v1 | Not implemented; requires explicit future approval |
 | `GET /health/live`, `/health/ready` | Ops | Readiness excludes live upstream calls **[M1-C01 contract]** |
 

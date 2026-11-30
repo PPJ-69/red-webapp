@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiClient } from "../../src/services/apiClient";
+import { ApiError } from "../../src/services/errors";
 import {
   createTagSuggestService,
   TagSuggestService,
@@ -43,6 +44,44 @@ describe("tag suggestions", () => {
     await expect(latest).resolves.toEqual(["cat-tag"]);
     expect(requester).toHaveBeenCalledTimes(1);
     expect(requester).toHaveBeenCalledWith("cat", expect.any(AbortSignal));
+  });
+
+  it("uses a 500ms default debounce and deduplicates cached queries", async () => {
+    vi.useFakeTimers();
+    const requester = vi.fn(async () => ["funny"]);
+    const service = new TagSuggestService(requester);
+
+    const first = service.suggest("funny");
+    const duplicate = service.suggest("funny");
+    expect(first).toBe(duplicate);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(requester).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(first).resolves.toEqual(["funny"]);
+
+    await expect(service.suggest("FUNNY")).resolves.toEqual(["funny"]);
+    expect(requester).toHaveBeenCalledTimes(1);
+  });
+
+  it("honors 429 cooldowns without retrying", async () => {
+    vi.useFakeTimers();
+    const requester = vi.fn(async () => {
+      throw new ApiError("rate_limited", "Too many requests.", {
+        status: 429,
+        retryAfter: 10,
+      });
+    });
+    const service = new TagSuggestService(requester, 0, 2);
+
+    const rejectedAssertion = expect(service.suggest("cat")).rejects.toMatchObject({
+      status: 429,
+    });
+    await vi.waitFor(() => expect(requester).toHaveBeenCalledTimes(1));
+    await expect(service.suggest("cats")).rejects.toMatchObject({
+      status: 429,
+    });
+    await rejectedAssertion;
+    expect(requester).toHaveBeenCalledTimes(1);
   });
 
   it("aborts active work and ignores a late stale response", async () => {

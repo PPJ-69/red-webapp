@@ -38,6 +38,8 @@
   let resultOpener: HTMLButtonElement | undefined;
   let savedScrollPosition = 0;
   let prefetchAnnouncement = "";
+  let prefetchTargetId: string | null = null;
+  let prefetchReady: Promise<boolean> | undefined;
   let searchAnnouncement = "";
   let searchError: unknown = null;
   let displayedResults: MediaItem[] = [];
@@ -57,6 +59,9 @@
     order: "trending" | "latest" | "top" | "score";
     limit: number;
   } | null = null;
+  let nextPageRequest:
+    | { contextVersion: number; promise: Promise<boolean> }
+    | undefined;
 
   function updateQueue(item: MediaItem): void {
     currentItem = item;
@@ -68,7 +73,8 @@
 
   function updateQueueCapabilities(): void {
     hasPrevious = resultsQueue.hasPrevious;
-    hasNext = resultsQueue.hasNext;
+    hasNext =
+      resultsQueue.hasNext || searchContextStore.getSnapshot().hasMore;
     canRandom = resultsQueue.canRandom;
   }
 
@@ -79,26 +85,90 @@
     updateQueueCapabilities();
     if (currentItem === undefined) {
       playerOpen = false;
-      prefetcher.cancel();
+      cancelPrefetch();
     } else {
       primeNextSource();
     }
   }
 
   function primeNextSource(): void {
-    if (!playerOpen || resultsQueue.currentOrUndefined === undefined) return;
-    void prefetcher
+    const nextItemId = resultsQueue.nextItem?.id;
+    if (
+      !playerOpen ||
+      resultsQueue.currentOrUndefined === undefined
+    ) {
+      cancelPrefetch();
+      return;
+    }
+    if (nextItemId === undefined) {
+      prefetchTargetId = null;
+      return;
+    }
+    if (prefetchTargetId === nextItemId) return;
+    prefetchTargetId = nextItemId;
+    prefetchReady = prefetcher
       .prepareNext(resultsQueue, (nextId, signal) =>
         sourceService.resolve(nextId, quality, signal),
       )
-      .then(() => undefined)
+      .then(() => true)
       .catch(() => {
-        prefetchAnnouncement =
-          "The next source was not prepared; it will resolve when selected.";
+        if (prefetchTargetId === nextItemId) {
+          prefetchAnnouncement =
+            "The next source was not prepared; it will resolve when selected.";
+        }
+        return false;
       });
   }
 
-  function moveNext(): void {
+  function cancelPrefetch(): void {
+    prefetchTargetId = null;
+    prefetchReady = undefined;
+    prefetcher.cancel();
+  }
+
+  async function moveNext(): Promise<void> {
+    const before = searchContextStore.getSnapshot();
+    const currentItemId = resultsQueue.currentOrUndefined?.id;
+    if (currentItemId === undefined) return;
+
+    if (resultsQueue.hasNext) {
+      const nextItemId = resultsQueue.nextItem?.id;
+      if (nextItemId === prefetchTargetId && prefetchReady !== undefined) {
+        await prefetchReady;
+      }
+      const after = searchContextStore.getSnapshot();
+      if (
+        after.contextVersion !== before.contextVersion ||
+        resultsQueue.currentOrUndefined?.id !== currentItemId
+      ) {
+        return;
+      }
+      resultsQueue.next();
+      return;
+    }
+
+    if (!before.hasMore) return;
+
+    const loaded = await loadNextPage();
+    let after = searchContextStore.getSnapshot();
+    if (
+      !loaded ||
+      after.contextVersion !== before.contextVersion ||
+      resultsQueue.currentOrUndefined?.id !== currentItemId
+    ) {
+      return;
+    }
+    const nextItemId = resultsQueue.nextItem?.id;
+    if (nextItemId === prefetchTargetId && prefetchReady !== undefined) {
+      await prefetchReady;
+      after = searchContextStore.getSnapshot();
+      if (
+        after.contextVersion !== before.contextVersion ||
+        resultsQueue.currentOrUndefined?.id !== currentItemId
+      ) {
+        return;
+      }
+    }
     resultsQueue.next();
   }
 
@@ -112,7 +182,7 @@
 
   async function closePlayer(): Promise<void> {
     playerOpen = false;
-    prefetcher.cancel();
+    cancelPrefetch();
     await tick();
     window.scrollTo(0, savedScrollPosition);
     resultOpener?.focus();
@@ -151,7 +221,8 @@
     lastSearch = request;
     activePanel = "discovery";
     playerOpen = false;
-    prefetcher.cancel();
+    cancelPrefetch();
+    nextPageRequest = undefined;
     window.scrollTo(0, 0);
     searchError = null;
     searchAnnouncement = "Searching…";
@@ -178,23 +249,37 @@
     return performSearch(event.detail);
   }
 
-  function loadNextPage(): void {
-    if (!searchContextStore.getSnapshot().hasMore) return;
-    void searchContextStore.loadNextPage().then((succeeded) => {
+  function loadNextPage(): Promise<boolean> {
+    const before = searchContextStore.getSnapshot();
+    if (!before.hasMore) return Promise.resolve(false);
+    if (nextPageRequest?.contextVersion === before.contextVersion) {
+      return nextPageRequest.promise;
+    }
+
+    const promise = searchContextStore.loadNextPage().then((succeeded) => {
       const result = searchContextStore.getSnapshot();
-      if (succeeded) {
-        searchAnnouncement = `${result.itemsById.size} results loaded.`;
-      } else if (result.error !== null) {
-        searchError = result.error;
+      if (result.contextVersion === before.contextVersion) {
+        if (succeeded) {
+          searchAnnouncement = `${result.itemsById.size} results loaded.`;
+        } else if (result.error !== null) {
+          searchError = result.error;
+        }
       }
+      return succeeded;
     });
+    nextPageRequest = { contextVersion: before.contextVersion, promise };
+    const clearRequest = () => {
+      if (nextPageRequest?.promise === promise) nextPageRequest = undefined;
+    };
+    void promise.then(clearRequest, clearRequest);
+    return promise;
   }
 
   function setPanel(panel: AppPanel): void {
     activePanel = panel;
     if (panel !== "discovery") {
       playerOpen = false;
-      prefetcher.cancel();
+      cancelPrefetch();
     }
   }
 

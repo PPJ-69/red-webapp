@@ -17,6 +17,7 @@ class SearchApiIntegrationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["items"][0]["id"], "sample-media")
+        self.assertIn("test", response.json()["items"][0]["tags"])
         self.assertEqual(response.json()["page"], 1)
         self.assertEqual(response.json()["limit"], 20)
 

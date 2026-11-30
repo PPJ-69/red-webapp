@@ -22,6 +22,7 @@ export type SearchRequestHandler = (
 ) => Promise<SearchResult>;
 
 export interface SearchContextSnapshot {
+  contextVersion: number;
   query: ParsedSearchQuery | null;
   order: string | null;
   loadedPages: readonly number[];
@@ -43,6 +44,7 @@ export interface SearchContextStore extends Readable<SearchContextSnapshot> {
 }
 
 const INITIAL_SNAPSHOT: SearchContextSnapshot = {
+  contextVersion: 0,
   query: null,
   order: null,
   loadedPages: [],
@@ -117,6 +119,7 @@ export function createSearchContextStore(
     const order = options.order ?? null;
     update({
       ...snapshot,
+      contextVersion: requestGeneration,
       query,
       order,
       loadedPages: [],
@@ -136,6 +139,7 @@ export function createSearchContextStore(
         return false;
       }
       update({
+        contextVersion: requestGeneration,
         query,
         order,
         loadedPages: [result.page],
@@ -208,7 +212,7 @@ export function createSearchContextStore(
     activeController?.abort();
     activeController = undefined;
     generation += 1;
-    update(INITIAL_SNAPSHOT);
+    update({ ...INITIAL_SNAPSHOT, contextVersion: generation });
   }
 
   return {

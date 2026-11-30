@@ -131,19 +131,42 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
         with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
             request.return_value = FIXTURES["get:/gifs/search"]
 
-            result = await provider.search(SearchQuery(tags=["cute"]))
+            result = await provider.search(SearchQuery(tags=["sample"]))
 
         self.assertEqual([item.id for item in result.items], ["sample-media"])
+        self.assertIn("sample", result.items[0].tags)
         request.assert_awaited_once_with(
             "GET",
             "/gifs/search",
             params={
                 "page": 1,
                 "count": 20,
-                "search_text": "cute",
+                "search_text": "sample",
                 "type": "g",
             },
         )
+
+    async def test_creator_and_plain_text_queries_use_distinct_upstream_routes(
+        self,
+    ) -> None:
+        provider = self.make_provider()
+        with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
+            request.return_value = FIXTURES["get:/search/gifs"]
+
+            await provider.search(SearchQuery(query="@sample"))
+            request.assert_awaited_once_with(
+                "GET",
+                "/users/sample/search",
+                params={"page": 1, "count": 20},
+            )
+
+            request.reset_mock()
+            await provider.search(SearchQuery(query="halibell"))
+            request.assert_awaited_once_with(
+                "GET",
+                "/search/gifs",
+                params={"page": 1, "count": 20, "query": "halibell"},
+            )
 
     async def test_client_fetches_temporary_token_without_a_configured_token(
         self,

@@ -10,6 +10,7 @@
     tagSuggestService,
     type TagSuggestService,
   } from "../services/tagSuggest";
+  import { ApiError } from "../services/errors";
   import { sessionStore } from "../stores/sessionStore";
   import SavedSearches from "./SavedSearches.svelte";
 
@@ -47,7 +48,7 @@
 
   function partialTag(value: string): string {
     const token = value.trim().split(/\s+/u).at(-1) ?? "";
-    return token.startsWith("#") ? token.slice(1) : token;
+    return token.startsWith("#") ? token.slice(1) : "";
   }
 
   async function updateSuggestions(): Promise<void> {
@@ -59,9 +60,15 @@
     try {
       const results = await suggestionsService.suggest(partial);
       if (currentRequest === requestId) suggestions = results;
-    } catch {
+    } catch (error) {
       if (currentRequest === requestId) {
-        suggestionError = "Tag suggestions are temporarily unavailable.";
+        suggestionError =
+          error instanceof ApiError &&
+          (error.status === 429 ||
+            error.category === "rate_limited" ||
+            error.category === "local_rate_limited")
+            ? "Tag suggestions are rate limited. Please try again later."
+            : "Tag suggestions are temporarily unavailable.";
       }
     }
   }
