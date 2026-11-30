@@ -110,10 +110,10 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
             params={"search_text": "sam", "type": "g", "page": 1, "count": 20},
         )
 
-    async def test_text_search_uses_search_gifs_endpoint(self) -> None:
+    async def test_text_search_uses_gifs_search_endpoint(self) -> None:
         provider = self.make_provider()
         with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
-            request.return_value = FIXTURES["get:/search/gifs"]
+            request.return_value = FIXTURES["get:/gifs/search"]
 
             result = await provider.search(
                 SearchQuery(query="japan", tags=["cute"])
@@ -122,8 +122,13 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
         self.assertEqual([item.id for item in result.items], ["sample-media"])
         request.assert_awaited_once_with(
             "GET",
-            "/search/gifs",
-            params={"page": 1, "count": 20, "query": "japan cute"},
+            "/gifs/search",
+            params={
+                "page": 1,
+                "count": 20,
+                "search_text": "japan cute",
+                "type": "g",
+            },
         )
 
     async def test_tag_only_search_uses_gifs_search_endpoint(self) -> None:
@@ -151,7 +156,7 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
     ) -> None:
         provider = self.make_provider()
         with patch.object(provider, "_request_json", new_callable=AsyncMock) as request:
-            request.return_value = FIXTURES["get:/search/gifs"]
+            request.return_value = FIXTURES["get:/gifs/search"]
 
             await provider.search(SearchQuery(query="@sample"))
             request.assert_awaited_once_with(
@@ -164,8 +169,13 @@ class RedgifsMediaContractTests(ProviderContract, unittest.IsolatedAsyncioTestCa
             await provider.search(SearchQuery(query="halibell"))
             request.assert_awaited_once_with(
                 "GET",
-                "/search/gifs",
-                params={"page": 1, "count": 20, "query": "halibell"},
+                "/gifs/search",
+                params={
+                    "page": 1,
+                    "count": 20,
+                    "search_text": "halibell",
+                    "type": "g",
+                },
             )
 
     async def test_client_fetches_temporary_token_without_a_configured_token(

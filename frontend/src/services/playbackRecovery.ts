@@ -103,6 +103,16 @@ export function decidePlaybackRecovery(
     };
   }
 
+  if (category === "unsupported_media") {
+    return {
+      action: "retry",
+      message:
+        "Playback failed after trying another quality. The available format may not be supported.",
+      canRetry: true,
+      canSkip: true,
+    };
+  }
+
   if (category === "rate_limited" || category === "local_rate_limited") {
     return {
       action: "show_rate_limit",

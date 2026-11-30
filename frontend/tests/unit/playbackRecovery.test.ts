@@ -97,7 +97,13 @@ describe("playback recovery decisions", () => {
         { ...noAttempts, alternateQuality: true },
         "auto",
       ),
-    ).toMatchObject({ action: "retry", canRetry: true });
+    ).toMatchObject({
+      action: "retry",
+      message:
+        "Playback failed after trying another quality. The available format may not be supported.",
+      canRetry: true,
+      canSkip: true,
+    });
   });
 
   it.each(["rate_limited", "local_rate_limited"] as const)(

@@ -55,6 +55,15 @@ const INITIAL_SNAPSHOT: SearchContextSnapshot = {
   error: null,
 };
 
+function logSearchDiagnostic(
+  event: string,
+  details: Record<string, unknown>,
+): void {
+  if (import.meta.env.DEV) {
+    console.debug(`[search-context] ${event}`, details);
+  }
+}
+
 function mergeItems(
   currentItems: ReadonlyMap<string, MediaItem>,
   newItems: readonly MediaItem[],
@@ -130,24 +139,46 @@ export function createSearchContextStore(
       error: null,
     });
 
+    logSearchDiagnostic("request", {
+      mode: query.mode,
+      query: query.query,
+      tags: query.tags,
+      creators: query.creators,
+      page: 1,
+      limit: query.limit,
+    });
     try {
       const result = await searcher(
         { query, order, page: 1, limit: query.limit },
         controller.signal,
       );
       if (requestGeneration !== generation || controller.signal.aborted) {
+        logSearchDiagnostic("response_rejected", {
+          page: result.page,
+          resultCount: result.items.length,
+          reason: "stale-search-context",
+        });
         return false;
       }
+      const itemsById = mergeResult(result, true);
       update({
         contextVersion: requestGeneration,
         query,
         order,
         loadedPages: [result.page],
-        itemsById: mergeResult(result, true),
+        itemsById,
         hasMore: result.hasMore,
         loadingInitial: false,
         loadingMore: false,
         error: null,
+      });
+      logSearchDiagnostic("response_accepted", {
+        page: result.page,
+        resultCount: result.items.length,
+        firstMediaIds: result.items.slice(0, 5).map((item) => item.id),
+        collectionSize: itemsById.size,
+        hasMore: result.hasMore,
+        accepted: true,
       });
       return true;
     } catch (error) {
@@ -159,6 +190,10 @@ export function createSearchContextStore(
         loadingInitial: false,
         loadingMore: false,
         error,
+      });
+      logSearchDiagnostic("request_failed", {
+        page: 1,
+        errorType: error instanceof Error ? error.name : typeof error,
       });
       return false;
     }
@@ -181,6 +216,14 @@ export function createSearchContextStore(
     const order = snapshot.order;
     const page = (snapshot.loadedPages.at(-1) ?? 0) + 1;
     update({ ...snapshot, loadingMore: true, error: null });
+    logSearchDiagnostic("request", {
+      mode: query.mode,
+      query: query.query,
+      tags: query.tags,
+      creators: query.creators,
+      page,
+      limit: query.limit,
+    });
 
     try {
       const result = await searcher(
@@ -188,15 +231,29 @@ export function createSearchContextStore(
         controller.signal,
       );
       if (requestGeneration !== generation || controller.signal.aborted) {
+        logSearchDiagnostic("response_rejected", {
+          page: result.page,
+          resultCount: result.items.length,
+          reason: "stale-search-context",
+        });
         return false;
       }
+      const itemsById = mergeResult(result, false);
       update({
         ...snapshot,
         loadedPages: [...snapshot.loadedPages, result.page],
-        itemsById: mergeResult(result, false),
+        itemsById,
         hasMore: result.hasMore,
         loadingMore: false,
         error: null,
+      });
+      logSearchDiagnostic("response_accepted", {
+        page: result.page,
+        resultCount: result.items.length,
+        firstMediaIds: result.items.slice(0, 5).map((item) => item.id),
+        collectionSize: itemsById.size,
+        hasMore: result.hasMore,
+        accepted: true,
       });
       return true;
     } catch (error) {
@@ -204,6 +261,10 @@ export function createSearchContextStore(
         return false;
       }
       update({ ...snapshot, loadingMore: false, error });
+      logSearchDiagnostic("request_failed", {
+        page,
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
       return false;
     }
   }

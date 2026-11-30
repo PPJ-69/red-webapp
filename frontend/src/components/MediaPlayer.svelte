@@ -47,6 +47,7 @@
     playerEvent: { event: PlayerEvent; state: PlayerState };
     skip: undefined;
     next: undefined;
+    autoplayNext: undefined;
     previous: undefined;
     retry: undefined;
     toggleFavorite: undefined;
@@ -127,7 +128,7 @@
     });
     if (eventName === "ended" && !loop) {
       if (autoplay && hasNext) {
-        dispatch("next", undefined);
+        dispatch("autoplayNext", undefined);
       }
     }
   }

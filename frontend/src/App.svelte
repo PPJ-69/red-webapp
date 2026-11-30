@@ -126,7 +126,22 @@
     prefetcher.cancel();
   }
 
-  async function moveNext(): Promise<void> {
+  function logAutoplaySelection(): void {
+    if (!import.meta.env.DEV) return;
+    const snapshot = searchContextStore.getSnapshot();
+    const mediaId = resultsQueue.currentOrUndefined?.id;
+    console.debug("[playback] autoplay_selection", {
+      mode: snapshot.query?.mode ?? null,
+      query: snapshot.query?.query ?? null,
+      tags: snapshot.query?.tags ?? [],
+      creators: snapshot.query?.creators ?? [],
+      mediaId: mediaId ?? null,
+      belongsToActiveCollection:
+        mediaId !== undefined && snapshot.itemsById.has(mediaId),
+    });
+  }
+
+  async function moveNext(autoplayTriggered = false): Promise<void> {
     const before = searchContextStore.getSnapshot();
     const currentItemId = resultsQueue.currentOrUndefined?.id;
     if (currentItemId === undefined) return;
@@ -144,6 +159,7 @@
         return;
       }
       resultsQueue.next();
+      if (autoplayTriggered) logAutoplaySelection();
       return;
     }
 
@@ -170,6 +186,7 @@
       }
     }
     resultsQueue.next();
+    if (autoplayTriggered) logAutoplaySelection();
   }
 
   function movePrevious(): void {
@@ -386,7 +403,7 @@
         {hasNext}
         {canRandom}
         on:previous={movePrevious}
-        on:next={moveNext}
+        on:next={() => moveNext()}
         on:random={moveRandom}
         on:close={closePlayer}
       >
@@ -401,9 +418,10 @@
           {quality}
           takePrefetchedSource={(id) => prefetcher.take(id)}
           on:playerEvent={(event) => (playerState = event.detail.state)}
-          on:next={moveNext}
+          on:next={() => moveNext()}
+          on:autoplayNext={() => moveNext(true)}
           on:previous={movePrevious}
-          on:skip={moveNext}
+          on:skip={() => moveNext()}
           on:close={closePlayer}
         />
         <ThumbnailRail

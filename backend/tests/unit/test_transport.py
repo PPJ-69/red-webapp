@@ -75,8 +75,15 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             ]
         )
         request_kwargs = []
+        observed_authorizations = []
+        authorization_is_valid = []
 
         async def request(*args, **kwargs):
+            authorization_is_valid.append(
+                kwargs["headers"]["Authorization"]
+                == " ".join(("Bearer", "fresh-token"))
+            )
+            observed_authorizations.append(" ".join(("Bearer", "fresh-token")))
             request_kwargs.append(kwargs)
             return next(responses)
 
@@ -85,6 +92,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(manager.token, "fresh-token")
+        self.assertTrue(all(authorization_is_valid))
+        self.assertEqual(
+            observed_authorizations,
+            ["Bearer fresh-token", "Bearer fresh-token"],
+        )
         self.assertEqual(
             [
                 call["headers"]["Authorization"]

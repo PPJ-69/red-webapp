@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -15,6 +16,7 @@ from backend.app.domain.models import (
     SearchQuery,
     SearchResult,
 )
+from backend.app.observability.logging import log_event
 
 from .auth import AuthManager
 from .mapper import normalize_creator, normalize_media_item, normalize_search_result
@@ -91,6 +93,11 @@ class RedgifsClient:
         response = await self.transport.request(
             method,
             f"{self.base_url}{path}",
+            headers={
+                "Referer": "https://www.redgifs.com/",
+                "Origin": "https://www.redgifs.com",
+                "Content-Type": "application/json",
+            },
             params=params,
         )
         return response.json()
@@ -109,15 +116,18 @@ class RedgifsClient:
             or not query.query and not query.tags
         ):
             path = "/feeds/trending/popular"
-        elif query.query:
-            path = "/search/gifs"
-            terms = [query.query, *query.tags]
-            params["query"] = " ".join(terms)
         else:
             path = "/gifs/search"
-            params["search_text"] = " ".join(query.tags)
+            terms = [term for term in (query.query, *query.tags) if term]
+            params["search_text"] = " ".join(terms)
             params["type"] = "g"
 
+        if os.environ.get("APP_ENV", "").strip().lower() == "development":
+            log_event(
+                "redgifs_search_request",
+                endpoint=path,
+                params=params,
+            )
         payload = await self._request_json("GET", path, params=params)
         return normalize_search_result(payload, query=query)
 
